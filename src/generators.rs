@@ -2,7 +2,7 @@
 
 /// Generate a unique Via branch parameter (RFC 3261 magic cookie prefix).
 pub fn generate_branch() -> String {
-    format!("z9hG4bK-{}", uuid::Uuid::new_v4().to_simple())
+    format!("z9hG4bK-{}", uuid::Uuid::new_v4().simple())
 }
 
 /// Generate a unique tag for From/To headers.
@@ -12,7 +12,7 @@ pub fn generate_tag() -> String {
 
 /// Generate a unique Call-ID.
 pub fn generate_call_id() -> String {
-    format!("{}", uuid::Uuid::new_v4().to_simple())
+    format!("{}", uuid::Uuid::new_v4().simple())
 }
 
 #[cfg(test)]
