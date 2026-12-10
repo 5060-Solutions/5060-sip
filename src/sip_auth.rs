@@ -405,4 +405,63 @@ mod tests {
         assert!(!is_stale(r#"Digest realm="r", nonce="n", stale=false"#));
         assert!(!is_stale(r#"Digest realm="r", nonce="n""#));
     }
+
+    /// A Telnyx-style verifier: every challenge carries an opaque tied to its
+    /// nonce, qop="auth" and algorithm=MD5; a request is accepted only when it
+    /// returns that opaque unchanged and the digest checks out.
+    fn telnyx_accepts(challenge: &str, authorization: &str, password: &str) -> bool {
+        let p = |name| extract_param(authorization, name);
+        let (Some(user), Some(realm), Some(nonce), Some(uri), Some(response)) = (
+            p("username"),
+            p("realm"),
+            p("nonce"),
+            p("uri"),
+            p("response"),
+        ) else {
+            return false;
+        };
+        if p("opaque") != extract_param(challenge, "opaque")
+            || Some(&nonce) != extract_param(challenge, "nonce").as_ref()
+        {
+            return false;
+        }
+        let (Some(nc), Some(cnonce)) = (p("nc"), p("cnonce")) else {
+            return false;
+        };
+        let ha1 = md5_hex(&format!("{user}:{realm}:{password}"));
+        let ha2 = md5_hex(&format!("INVITE:{uri}"));
+        response == md5_hex(&format!("{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}"))
+    }
+
+    #[test]
+    fn test_telnyx_style_challenge_and_stale_retry_are_accepted() {
+        let first = r#"Digest realm="sip.telnyx.com", nonce="n-1", opaque="o-1", algorithm=MD5, qop="auth""#;
+        let auth = DigestAuth::from_challenge(
+            first,
+            "alice",
+            "pw",
+            "sip:+15550100@sip.telnyx.com",
+            "INVITE",
+        )
+        .unwrap();
+        assert!(telnyx_accepts(first, &auth.to_header(), "pw"));
+        assert!(!telnyx_accepts(first, &auth.to_header(), "wrong"));
+
+        // The nonce expired: the server answers with stale=true, a new nonce
+        // and a new opaque, and the retry must carry both.
+        let stale = r#"Digest realm="sip.telnyx.com", nonce="n-2", opaque="o-2", stale=true, algorithm=MD5, qop="auth""#;
+        assert!(is_stale(stale));
+        let retry = DigestAuth::from_challenge(
+            stale,
+            "alice",
+            "pw",
+            "sip:+15550100@sip.telnyx.com",
+            "INVITE",
+        )
+        .unwrap();
+        let header = retry.to_header();
+        assert!(header.contains(r#"nonce="n-2""#) && header.contains(r#"opaque="o-2""#));
+        assert!(telnyx_accepts(stale, &header, "pw"));
+        assert!(!telnyx_accepts(first, &header, "pw"));
+    }
 }
