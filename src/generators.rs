@@ -7,7 +7,7 @@ pub fn generate_branch() -> String {
 
 /// Generate a unique tag for From/To headers.
 pub fn generate_tag() -> String {
-    format!("{:08x}", rand::Rng::gen::<u32>(&mut rand::thread_rng()))
+    format!("{:08x}", rand::random::<u32>())
 }
 
 /// Generate a unique Call-ID.

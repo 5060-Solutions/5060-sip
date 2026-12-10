@@ -68,7 +68,7 @@ impl DigestAuth {
         let algorithm = extract_param(www_auth, "algorithm").unwrap_or_else(|| "MD5".to_string());
         let qop = extract_param(www_auth, "qop");
         let opaque = extract_param(www_auth, "opaque");
-        let cnonce = format!("{:08x}", rand::Rng::gen::<u32>(&mut rand::thread_rng()));
+        let cnonce = format!("{:08x}", rand::random::<u32>());
 
         Some(Self {
             username: username.to_string(),
