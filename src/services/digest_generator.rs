@@ -99,17 +99,17 @@ impl<'a> DigestGenerator<'a> {
             Algorithm::Md5 | Algorithm::Md5Sess => {
                 let mut hasher = Md5::new();
                 hasher.update(value);
-                format!("{:x}", hasher.finalize())
+                hex::encode(hasher.finalize())
             }
             Algorithm::Sha256 | Algorithm::Sha256Sess => {
                 let mut hasher = Sha256::new();
                 hasher.update(value);
-                format!("{:x}", hasher.finalize())
+                hex::encode(hasher.finalize())
             }
             Algorithm::Sha512 | Algorithm::Sha512Sess => {
                 let mut hasher = Sha512::new();
                 hasher.update(value);
-                format!("{:x}", hasher.finalize())
+                hex::encode(hasher.finalize())
             }
         }
     }

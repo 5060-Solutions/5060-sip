@@ -25,8 +25,8 @@ bytes = "1.12.2"
 nom = { version = "7.1.0", features = ["alloc"] }
 rand = "0.8"
 rsip-derives = { version = "0.4.0", path = "./rsip-derives" }
-md-5 = "0.9.1"
-sha2 = "0.9.5"
+md-5 = "0.11.0"
+sha2 = "0.11.3"
 testing-utils = { version = "0.1.2", optional = true }
 bstr = "1.14.0"
 
