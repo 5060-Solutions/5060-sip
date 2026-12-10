@@ -18,6 +18,10 @@ pub struct DigestAuth {
     pub qop: Option<String>,
     pub nc: u32,
     pub cnonce: String,
+    /// The challenge's `opaque` value, returned unchanged in the Authorization
+    /// header (RFC 3261 §22.4, RFC 7616 §3.4). `Some("")` when the challenge
+    /// carried an empty opaque, which must still be echoed.
+    pub opaque: Option<String>,
 }
 
 impl DigestAuth {
@@ -63,6 +67,7 @@ impl DigestAuth {
         let nonce = extract_param(www_auth, "nonce")?;
         let algorithm = extract_param(www_auth, "algorithm").unwrap_or_else(|| "MD5".to_string());
         let qop = extract_param(www_auth, "qop");
+        let opaque = extract_param(www_auth, "opaque");
         let cnonce = format!("{:08x}", rand::Rng::gen::<u32>(&mut rand::thread_rng()));
 
         Some(Self {
@@ -76,6 +81,7 @@ impl DigestAuth {
             qop,
             nc: 1,
             cnonce,
+            opaque,
         })
     }
 
@@ -125,8 +131,20 @@ impl DigestAuth {
             ));
         }
 
+        if let Some(ref opaque) = self.opaque {
+            header.push_str(&format!(", opaque=\"{}\"", opaque));
+        }
+
         header
     }
+}
+
+/// Whether a challenge header carries `stale=true` (case-insensitive).
+///
+/// Per RFC 7616 §3.3, a stale challenge means the credentials were right but
+/// the nonce expired, so the client should retry with the new nonce.
+pub fn is_stale(challenge: &str) -> bool {
+    extract_param(challenge, "stale").is_some_and(|v| v.eq_ignore_ascii_case("true"))
 }
 
 /// Extract the realm from a WWW-Authenticate/Proxy-Authenticate challenge header.
@@ -185,6 +203,7 @@ mod tests {
             qop: None,
             nc: 1,
             cnonce: "0a4f113b".to_string(),
+            opaque: None,
         };
         assert_eq!(auth.response().len(), 32);
     }
@@ -202,6 +221,7 @@ mod tests {
             qop: Some("auth".to_string()),
             nc: 1,
             cnonce: "0a4f113b".to_string(),
+            opaque: None,
         };
         let resp = auth.response();
         assert_eq!(resp.len(), 32);
@@ -226,6 +246,7 @@ mod tests {
             qop: None,
             nc: 1,
             cnonce: "0a4f113b".to_string(),
+            opaque: None,
         };
         // SHA-256 produces 64-char hex
         assert_eq!(auth.response().len(), 64);
@@ -334,11 +355,54 @@ mod tests {
             qop: None,
             nc: 1,
             cnonce: "0a4f113b".to_string(),
+            opaque: None,
         };
         let header = auth.to_header();
         assert!(header.starts_with("Digest username=\"alice\""));
         assert!(header.contains("realm=\"atlanta.com\""));
         assert!(header.contains("response=\""));
         assert!(!header.contains("algorithm=")); // MD5 is default, omitted
+    }
+
+    #[test]
+    fn test_opaque_round_trips_into_header() {
+        let challenge = r#"Digest realm="sip.telnyx.com", nonce="n1", opaque="ab/cd+ef==", algorithm=MD5, qop="auth""#;
+        let auth =
+            DigestAuth::from_challenge(challenge, "alice", "pw", "sip:x@sip.telnyx.com", "INVITE")
+                .unwrap();
+        assert_eq!(auth.opaque.as_deref(), Some("ab/cd+ef=="));
+        assert!(auth.to_header().contains(r#"opaque="ab/cd+ef==""#));
+    }
+
+    #[test]
+    fn test_unquoted_opaque_is_written_quoted() {
+        let challenge = "Digest realm=\"r\", nonce=\"n\", opaque=xyz123";
+        let auth = DigestAuth::from_challenge(challenge, "a", "b", "sip:r", "REGISTER").unwrap();
+        assert!(auth.to_header().contains(r#"opaque="xyz123""#));
+    }
+
+    #[test]
+    fn test_empty_opaque_is_still_returned() {
+        let challenge = r#"Digest realm="r", nonce="n", opaque="""#;
+        let auth = DigestAuth::from_challenge(challenge, "a", "b", "sip:r", "REGISTER").unwrap();
+        assert_eq!(auth.opaque.as_deref(), Some(""));
+        assert!(auth.to_header().contains(r#"opaque="""#));
+    }
+
+    #[test]
+    fn test_absent_opaque_is_not_written() {
+        let challenge = r#"Digest realm="r", nonce="n""#;
+        let auth = DigestAuth::from_challenge(challenge, "a", "b", "sip:r", "REGISTER").unwrap();
+        assert_eq!(auth.opaque, None);
+        assert!(!auth.to_header().contains("opaque"));
+    }
+
+    #[test]
+    fn test_is_stale() {
+        assert!(is_stale(r#"Digest realm="r", nonce="n", stale=true"#));
+        assert!(is_stale(r#"Digest realm="r", stale=TRUE, nonce="n""#));
+        assert!(is_stale(r#"Digest realm="r", nonce="n", stale="True""#));
+        assert!(!is_stale(r#"Digest realm="r", nonce="n", stale=false"#));
+        assert!(!is_stale(r#"Digest realm="r", nonce="n""#));
     }
 }
