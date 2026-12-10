@@ -468,11 +468,12 @@ pub mod tokenizer {
                 bytes::complete::{tag, take_while1},
                 character::complete::space0,
                 combinator::rest,
-                sequence::tuple,
+                Parser,
             };
 
             let (after_colon, (name, _, _)) =
-                tuple((take_while1(crate::parser_utils::is_token), tag(":"), space0))(part)
+                (take_while1(crate::parser_utils::is_token), tag(":"), space0)
+                    .parse(part)
                     .map_err(|_: NomError<'a>| TokenizerError::from(("header", part)).into())?;
 
             // Try to find end of value with folding support

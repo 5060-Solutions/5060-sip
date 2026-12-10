@@ -12,7 +12,7 @@ license-file = "LICENSE"
 proc-macro = true
 
 [dependencies]
-quote = "1.0.9"
-syn = { version = "1.0.65", features = ["extra-traits"] }
-proc-macro2 = "1.0.27"
-darling = "0.13.0"
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["extra-traits"] }
+proc-macro2 = "1.0.107"
+darling = "0.24.1"
